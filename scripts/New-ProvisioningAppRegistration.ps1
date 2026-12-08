@@ -29,10 +29,10 @@ $sp = New-MgServicePrincipal -AppId $app.AppId
 New-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -PrincipalId $sp.Id -ResourceId $graphSp.Id -AppRoleId $role.Id | Out-Null
 
 $end = (Get-Date).AddMonths($Months)
-$pwd = Add-MgApplicationPassword -ApplicationId $app.Id -PasswordCredential @{ DisplayName = 'power-automate'; EndDateTime = $end }
-$sec = ConvertTo-SecureString $pwd.SecretText -AsPlainText -Force
+$newCred = Add-MgApplicationPassword -ApplicationId $app.Id -PasswordCredential @{ DisplayName = 'power-automate'; EndDateTime = $end }
+$sec = ConvertTo-SecureString $newCred.SecretText -AsPlainText -Force
 Set-AzKeyVaultSecret -VaultName $VaultName -Name $SecretName -SecretValue $sec -Expires $end -ContentType "client secret for $($app.AppId)" | Out-Null
-$pwd = $null; $sec = $null
+$newCred = $null; $sec = $null
 
 [pscustomobject]@{ App = $DisplayName; ClientId = $app.AppId; SecretInVault = "$VaultName/$SecretName"; Expires = $end }
 'Put the ClientId in the flow variable; set a reminder to rotate before the expiry date.'
