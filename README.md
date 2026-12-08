@@ -6,6 +6,9 @@
 ## Repository contents
 | Path | What it is |
 |---|---|
+| [`docs/invitation-flow.md`](docs/invitation-flow.md) | **Approach 2 (later build): invitation-based.** Staff create a contact and pick a Portal site; a flow creates the External ID account and a single-use Power Pages invitation, open registration stays off |
+| [`flows/ExternalID-CreateAccountForContact.json`](flows/ExternalID-CreateAccountForContact.json) | The invitation flow definition (environment variables for tenant, client ID/secret, sender, expiry; Dataverse + Outlook connection references) |
+| [`docs/graph-and-site-settings.md`](docs/graph-and-site-settings.md) | Graph calls to turn sign-up off/on and the invitation-only site settings |
 | [`docs/step-by-step.md`](docs/step-by-step.md) | The full build in 6 phases, screen by screen |
 | [`docs/provisioning-flow.md`](docs/provisioning-flow.md) | Every flow action, expression and JSON body |
 | [`docs/test-plan.md`](docs/test-plan.md) | 10 tests (incognito), expected results |
@@ -15,6 +18,8 @@
 | [`scripts/New-ProvisioningAppRegistration.ps1`](scripts/New-ProvisioningAppRegistration.ps1) | Create the Graph app the flow uses (User.ReadWrite.All) and store its secret in Key Vault |
 
 ---
+
+> **Two approaches are documented.** Approach 1 (this README): staff run a flow on a request record, the person signs in with *Forgot password?*. Approach 2 ([invitation-flow.md](docs/invitation-flow.md)): creating a contact with a Portal site sends a Power Pages invitation; needs Enhanced authorization (preview) **off** on the site, otherwise redemption fails with a missing `prvCreateActivity` error.
 
 ## 1. Overview & scope
 ~~~text

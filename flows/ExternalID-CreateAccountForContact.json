@@ -1,0 +1,452 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        },
+        "connection": {
+          "connectionReferenceLogicalName": "new_ExtIdProvDataverse"
+        },
+        "runtimeSource": "embedded"
+      },
+      "shared_office365": {
+        "api": {
+          "name": "shared_office365"
+        },
+        "connection": {
+          "connectionReferenceLogicalName": "new_ExtIdProvOutlook"
+        },
+        "runtimeSource": "embedded"
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "External ID - Tenant Id (new_ExtIdTenantId)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "new_ExtIdTenantId"
+          }
+        },
+        "External ID - Tenant Domain (new_ExtIdTenantDomain)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "new_ExtIdTenantDomain"
+          }
+        },
+        "External ID - Client Id (new_ExtIdClientId)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "new_ExtIdClientId"
+          }
+        },
+        "External ID - Client Secret (new_ExtIdClientSecret)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "new_ExtIdClientSecret"
+          }
+        },
+        "External ID - Invitation email sender (new_ExtIdMailFrom)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "new_ExtIdMailFrom"
+          }
+        },
+        "External ID - Invitation expiry (days) (new_ExtIdInviteExpiryDays)": {
+          "defaultValue": 30,
+          "type": "Int",
+          "metadata": {
+            "schemaName": "new_ExtIdInviteExpiryDays"
+          }
+        }
+      },
+      "triggers": {
+        "When_a_contact_is_added_or_its_email_changes": {
+          "type": "OpenApiConnectionWebhook",
+          "inputs": {
+            "parameters": {
+              "subscriptionRequest/message": 4,
+              "subscriptionRequest/entityname": "contact",
+              "subscriptionRequest/scope": 4,
+              "subscriptionRequest/filteringattributes": "emailaddress1,new_portalsiteid",
+              "subscriptionRequest/filterexpression": "emailaddress1 ne null"
+            },
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+              "operationId": "SubscribeWebhookTrigger",
+              "connectionName": "shared_commondataserviceforapps"
+            }
+          }
+        }
+      },
+      "actions": {
+        "Email": {
+          "type": "Compose",
+          "inputs": "@toLower(trim(triggerOutputs()?['body/emailaddress1']))",
+          "runAfter": {}
+        },
+        "Display_name": {
+          "type": "Compose",
+          "runAfter": {
+            "Email": [
+              "Succeeded"
+            ]
+          },
+          "inputs": "@if(empty(trim(concat(coalesce(triggerOutputs()?['body/firstname'],''),' ',coalesce(triggerOutputs()?['body/lastname'],'')))), outputs('Email'), trim(concat(coalesce(triggerOutputs()?['body/firstname'],''),' ',coalesce(triggerOutputs()?['body/lastname'],''))))"
+        },
+        "Check_user": {
+          "type": "Http",
+          "runAfter": {
+            "Display_name": [
+              "Succeeded"
+            ]
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs"
+              ]
+            }
+          },
+          "inputs": {
+            "method": "GET",
+            "uri": "@{concat('https://graph.microsoft.com/v1.0/users?$select=id,accountEnabled&$filter=', encodeUriComponent(concat('identities/any(c:c/issuerAssignedId eq ''', replace(outputs('Email'),'''',''''''), ''' and c/issuer eq ''', parameters('External ID - Tenant Domain (new_ExtIdTenantDomain)'), ''')')))}",
+            "authentication": {
+              "type": "ActiveDirectoryOAuth",
+              "authority": "https://login.microsoftonline.com",
+              "tenant": "@parameters('External ID - Tenant Id (new_ExtIdTenantId)')",
+              "audience": "https://graph.microsoft.com",
+              "clientId": "@parameters('External ID - Client Id (new_ExtIdClientId)')",
+              "secret": "@parameters('External ID - Client Secret (new_ExtIdClientSecret)')"
+            }
+          }
+        },
+        "If_account_missing": {
+          "type": "If",
+          "runAfter": {
+            "Check_user": [
+              "Succeeded"
+            ]
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@length(body('Check_user')?['value'])",
+                  0
+                ]
+              }
+            ]
+          },
+          "actions": {
+            "Create_user": {
+              "type": "Http",
+              "runtimeConfiguration": {
+                "secureData": {
+                  "properties": [
+                    "inputs"
+                  ]
+                }
+              },
+              "inputs": {
+                "method": "POST",
+                "uri": "https://graph.microsoft.com/v1.0/users",
+                "headers": {
+                  "Content-Type": "application/json"
+                },
+                "authentication": {
+                  "type": "ActiveDirectoryOAuth",
+                  "authority": "https://login.microsoftonline.com",
+                  "tenant": "@parameters('External ID - Tenant Id (new_ExtIdTenantId)')",
+                  "audience": "https://graph.microsoft.com",
+                  "clientId": "@parameters('External ID - Client Id (new_ExtIdClientId)')",
+                  "secret": "@parameters('External ID - Client Secret (new_ExtIdClientSecret)')"
+                },
+                "body": {
+                  "accountEnabled": true,
+                  "displayName": "@{outputs('Display_name')}",
+                  "givenName": "@triggerOutputs()?['body/firstname']",
+                  "surname": "@triggerOutputs()?['body/lastname']",
+                  "mail": "@{outputs('Email')}",
+                  "identities": [
+                    {
+                      "signInType": "emailAddress",
+                      "issuer": "@{parameters('External ID - Tenant Domain (new_ExtIdTenantDomain)')}",
+                      "issuerAssignedId": "@{outputs('Email')}"
+                    }
+                  ],
+                  "passwordProfile": {
+                    "password": "@{concat(guid(), 'Aa1!')}",
+                    "forceChangePasswordNextSignIn": false
+                  },
+                  "passwordPolicies": "DisablePasswordExpiration"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          }
+        },
+        "Site_id": {
+          "type": "Compose",
+          "runAfter": {
+            "If_account_missing": [
+              "Succeeded"
+            ]
+          },
+          "inputs": "@{toLower(coalesce(triggerOutputs()?['body/_new_portalsiteid_value'], ''))}"
+        },
+        "If_site_selected": {
+          "type": "If",
+          "runAfter": {
+            "Site_id": [
+              "Succeeded"
+            ]
+          },
+          "expression": {
+            "and": [
+              {
+                "not": {
+                  "equals": [
+                    "@outputs('Site_id')",
+                    ""
+                  ]
+                }
+              }
+            ]
+          },
+          "actions": {
+            "List_linked_identities": {
+              "type": "OpenApiConnection",
+              "runAfter": {},
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "connectionName": "shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "adx_externalidentities",
+                  "$select": "adx_externalidentityid",
+                  "$filter": "_adx_contactid_value eq @{triggerOutputs()?['body/contactid']}",
+                  "$top": 1
+                }
+              }
+            },
+            "List_open_invitations": {
+              "type": "OpenApiConnection",
+              "runAfter": {
+                "List_linked_identities": [
+                  "Succeeded"
+                ]
+              },
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "connectionName": "shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "adx_invitations",
+                  "$select": "adx_invitationid",
+                  "$filter": "_adx_invitecontact_value eq @{triggerOutputs()?['body/contactid']} and _mspp_websiteid_value eq @{outputs('Site_id')} and statecode eq 0 and (adx_redemptions eq null or adx_redemptions eq 0) and (adx_expirydate eq null or adx_expirydate gt @{utcNow()})",
+                  "$top": 1
+                }
+              }
+            },
+            "If_invitation_needed": {
+              "type": "If",
+              "runAfter": {
+                "List_open_invitations": [
+                  "Succeeded"
+                ]
+              },
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "@length(outputs('List_linked_identities')?['body/value'])",
+                      0
+                    ]
+                  },
+                  {
+                    "equals": [
+                      "@length(outputs('List_open_invitations')?['body/value'])",
+                      0
+                    ]
+                  }
+                ]
+              },
+              "actions": {
+                "Get_site": {
+                  "type": "OpenApiConnection",
+                  "runAfter": {},
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                      "operationId": "GetItem",
+                      "connectionName": "shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "mspp_websites",
+                      "recordId": "@outputs('Site_id')",
+                      "$select": "mspp_name,mspp_primarydomainname"
+                    }
+                  }
+                },
+                "Expiry": {
+                  "type": "Compose",
+                  "runAfter": {
+                    "Get_site": [
+                      "Succeeded"
+                    ]
+                  },
+                  "inputs": "@addDays(utcNow(), parameters('External ID - Invitation expiry (days) (new_ExtIdInviteExpiryDays)'))"
+                },
+                "Create_invitation": {
+                  "type": "OpenApiConnection",
+                  "runAfter": {
+                    "Expiry": [
+                      "Succeeded"
+                    ]
+                  },
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                      "operationId": "CreateRecord",
+                      "connectionName": "shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "adx_invitations",
+                      "item/adx_name": "@{concat('Invitation - ', outputs('Display_name'), ' - ', body('Get_site')?['mspp_name'])}",
+                      "item/adx_type": 756150000,
+                      "item/adx_maximumredemptions": 1,
+                      "item/adx_expirydate": "@outputs('Expiry')",
+                      "item/adx_inviteContact@odata.bind": "contacts(@{triggerOutputs()?['body/contactid']})",
+                      "item/mspp_websiteid@odata.bind": "powerpagesites(@{outputs('Site_id')})"
+                    }
+                  }
+                },
+                "Get_invitation": {
+                  "type": "OpenApiConnection",
+                  "runAfter": {
+                    "Create_invitation": [
+                      "Succeeded"
+                    ]
+                  },
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                      "operationId": "GetItem",
+                      "connectionName": "shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "adx_invitations",
+                      "recordId": "@outputs('Create_invitation')?['body/adx_invitationid']",
+                      "$select": "adx_invitationcode"
+                    }
+                  }
+                },
+                "Invite_url": {
+                  "type": "Compose",
+                  "runAfter": {
+                    "Get_invitation": [
+                      "Succeeded"
+                    ]
+                  },
+                  "inputs": "@{concat('https://', body('Get_site')?['mspp_primarydomainname'], '/Register?invitation=', encodeUriComponent(outputs('Get_invitation')?['body/adx_invitationcode']))}"
+                },
+                "If_sender_set": {
+                  "type": "If",
+                  "runAfter": {
+                    "Invite_url": [
+                      "Succeeded"
+                    ]
+                  },
+                  "expression": {
+                    "and": [
+                      {
+                        "not": {
+                          "equals": [
+                            "@trim(coalesce(parameters('External ID - Invitation email sender (new_ExtIdMailFrom)'),''))",
+                            ""
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "actions": {
+                    "Send_invitation_email_as_sender": {
+                      "type": "OpenApiConnection",
+                      "runAfter": {},
+                      "inputs": {
+                        "host": {
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+                          "operationId": "SendEmailV2",
+                          "connectionName": "shared_office365"
+                        },
+                        "parameters": {
+                          "emailMessage/From": "@trim(parameters('External ID - Invitation email sender (new_ExtIdMailFrom)'))",
+                          "emailMessage/To": "@outputs('Email')",
+                          "emailMessage/Subject": "@{concat('Your invitation to ', body('Get_site')?['mspp_name'])}",
+                          "emailMessage/Body": "<p>Dear @{coalesce(triggerOutputs()?['body/firstname'], outputs('Display_name'))},</p><p>You have been invited to access <b>@{body('Get_site')?['mspp_name']}</b>.</p><p><a href=\"@{outputs('Invite_url')}\">Accept your invitation</a></p><p><b>How to sign in</b></p><ol><li>Open the link above. Your invitation code is filled in.</li><li>Tick <b>I have an existing account</b> and select <b>Register</b>.</li><li>Sign in with <b>@{outputs('Email')}</b>. First time? Select <b>Forgot password?</b>, enter the code we email you and choose your password.</li></ol><p>This invitation can be used once and expires on @{formatDateTime(outputs('Expiry'), 'dd MMM yyyy')}. If the button does not work, copy this address into your browser:<br>@{outputs('Invite_url')}</p><p>Regards,<br>Contoso</p>",
+                          "emailMessage/Importance": "Normal"
+                        }
+                      }
+                    }
+                  },
+                  "else": {
+                    "actions": {
+                      "Send_invitation_email": {
+                        "type": "OpenApiConnection",
+                        "runAfter": {},
+                        "inputs": {
+                          "host": {
+                            "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+                            "operationId": "SendEmailV2",
+                            "connectionName": "shared_office365"
+                          },
+                          "parameters": {
+                            "emailMessage/To": "@outputs('Email')",
+                            "emailMessage/Subject": "@{concat('Your invitation to ', body('Get_site')?['mspp_name'])}",
+                            "emailMessage/Body": "<p>Dear @{coalesce(triggerOutputs()?['body/firstname'], outputs('Display_name'))},</p><p>You have been invited to access <b>@{body('Get_site')?['mspp_name']}</b>.</p><p><a href=\"@{outputs('Invite_url')}\">Accept your invitation</a></p><p><b>How to sign in</b></p><ol><li>Open the link above. Your invitation code is filled in.</li><li>Tick <b>I have an existing account</b> and select <b>Register</b>.</li><li>Sign in with <b>@{outputs('Email')}</b>. First time? Select <b>Forgot password?</b>, enter the code we email you and choose your password.</li></ol><p>This invitation can be used once and expires on @{formatDateTime(outputs('Expiry'), 'dd MMM yyyy')}. If the button does not work, copy this address into your browser:<br>@{outputs('Invite_url')}</p><p>Regards,<br>Contoso</p>",
+                            "emailMessage/Importance": "Normal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          }
+        }
+      },
+      "outputs": {}
+    },
+    "templateName": null
+  },
+  "schemaVersion": "1.0.0.0"
+}
