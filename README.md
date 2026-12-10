@@ -3,6 +3,17 @@
 > **Use this when:** a Power Pages site must be used only by **specific external people** (applicants, suppliers, reviewers). Each person should see **only their own record**, and nobody may create an account on their own.
 > **Platforms:** Power Pages, Microsoft Entra External ID (external tenant), Dataverse, Power Automate (premium HTTP), Microsoft Graph, Azure Key Vault · **Effort:** ~2 h build + test · **Risk:** Medium (identity + data exposure)
 
+**At a glance**
+
+```mermaid
+flowchart LR
+  A["Approved person<br/>list"] --> B["Invite or create<br/>External ID account"]
+  B --> C["Contact record<br/>in Dataverse"]
+  C --> D["Web role<br/>assigned"]
+  D --> E["Power Pages<br/>access granted"]
+  F["Others"] -. "blocked" .-> E
+```
+
 > **Two approaches are documented.** **Approach 1** (this README): staff run a flow on a request record; the person signs in with *Forgot password?*. **Approach 2** ([`docs/invitation-flow.md`](docs/invitation-flow.md)): creating a contact with a Portal site sends a single-use Power Pages invitation. Approach 2 needs *Enhanced authorization (preview)* **off** on the site, otherwise redemption fails with a missing `prvCreateActivity` error.
 
 ## Contents
