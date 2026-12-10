@@ -3,6 +3,13 @@
 > **Use this when:** a Power Pages site must be used only by **specific external people** (applicants, suppliers, reviewers). Each person should see **only their own record**, and nobody may create an account on their own.
 > **Platforms:** Power Pages, Microsoft Entra External ID (external tenant), Dataverse, Power Automate (premium HTTP), Microsoft Graph, Azure Key Vault · **Effort:** ~2 h build + test · **Risk:** Medium (identity + data exposure)
 
+> [!NOTE]
+> **In plain words:** A website built with Power Pages should only let in specific outside people, such as applicants or suppliers, and each of them should see only their own record. This guide creates their accounts for them (nobody can sign up on their own), links each account to the right record and sends the invitation.
+>
+> **Who it helps:** Teams running invitation-only portals.  
+> **What you end up with:** Locked-down access where each person sees only their own data.  
+> **Real-world size:** About 2 hours to build and test.
+
 **At a glance**
 
 ```mermaid
