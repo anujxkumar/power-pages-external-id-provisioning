@@ -267,6 +267,15 @@ Full procedures in [`docs/operations.md`](docs/operations.md).
 
 ---
 
+## Symptoms and error messages this guide helps with
+
+If you searched for one of these, you're in the right place:
+
+- **Invite-only Power Pages site with Microsoft Entra External ID**: Sign-up disabled, users pre-provisioned.
+- **Disable self-service sign-up in Power Pages with External ID**: Configuration.
+- **Create External ID users from Dataverse with Power Automate and Microsoft Graph**: Provisioning flow.
+- **Power Pages user signs in but isn't linked to a contact**: Contact matching and claims.
+
 ## References
 **Entra External ID**
 - [Microsoft Entra External ID overview](https://learn.microsoft.com/entra/external-id/external-identities-overview)
